@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>樂齡大腦體操 - 藥袋標示判讀產生器</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root {
+    --primary-color: #0e7490;
+    --primary-hover: #155e75;
+    --dark-color: #1e293b;
+    --bg-color: #ecfeff;
+    --accent-color: #06b6d4;
+}
+
+body { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; background: var(--bg-color); margin: 0; padding: 0; color: #334155; }
+
+.top-banner { background: var(--primary-color); height: 6px; width: 100%; }
+
+/* ===== 操作面板（大字、大按鈕） ===== */
+.controls { background: white; padding: 22px; border-radius: 0 0 18px 18px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); max-width: 960px; margin: 0 auto 20px; box-sizing: border-box; }
+.controls h2 { margin: 0 0 14px; color: var(--dark-color); font-size: 1.7rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; line-height: 1.3; }
+.designer-info { background: #ecfeff; padding: 12px 16px; border-radius: 10px; font-size: 1.1rem; color: #155e75; margin-bottom: 16px; border-left: 5px solid var(--primary-color); line-height: 1.7; }
+.designer-info a { color: var(--primary-color); text-decoration: none; font-weight: bold; border-bottom: 1px solid var(--primary-color); }
+.control-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.control-group { display: flex; flex-direction: column; }
+label { font-weight: bold; margin-bottom: 6px; color: #475569; font-size: 1.1rem; }
+input, select { padding: 12px; border: 2px solid #cbd5e1; border-radius: 10px; font-size: 1.2rem; min-height: 52px; box-sizing: border-box; background: white; font-family: inherit; }
+input:focus, select:focus { outline: none; border-color: var(--accent-color); }
+.btn-group { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+button { flex: 1 1 0; min-width: 160px; min-height: 60px; padding: 14px; border: none; border-radius: 12px; font-size: 1.3rem; font-weight: bold; cursor: pointer; color: white; transition: 0.2s; font-family: inherit; }
+button:active { transform: scale(0.97); }
+button:disabled { opacity: 0.6; cursor: wait; }
+.gen-btn { background: var(--primary-color); }
+.gen-btn:hover { background: var(--primary-hover); }
+.print-btn { background: #475569; }
+.pdf-btn { background: #ea580c; }
+.safety-note { margin-top: 14px; font-size: 1rem; color: #9a3412; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 10px 14px; line-height: 1.6; }
+
+/* ===== A4 預覽區 ===== */
+.preview-area { width: 100%; overflow-x: hidden; display: flex; flex-direction: column; align-items: center; padding-bottom: 40px; }
+.sheet-scaler { transform-origin: center top; margin-bottom: 15px; }
+.sheet { background: white; width: 210mm; height: 297mm; padding: 8mm 13mm; box-sizing: border-box; box-shadow: 0 10px 30px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+.sheet-header { border-bottom: 2.5px solid #155e75; padding-bottom: 6px; margin-bottom: 8px; }
+.sheet-title { text-align: center; font-size: 23pt; font-weight: 900; color: #0f172a; margin-bottom: 4px; }
+.sheet-info { display: flex; justify-content: space-between; font-size: 12.5pt; font-weight: bold; color: #334155; }
+.instruction { background: #ecfeff; border: 1px solid #67e8f9; padding: 6px; border-radius: 8px; color: #155e75; font-size: 12pt; font-weight: bold; margin-bottom: 10px; text-align: center; }
+
+/* ===== 藥袋（純 CSS 繪製） ===== */
+.label-container { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
+.med-bag { border: 2px solid #1e293b; border-radius: 4px 4px 10px 10px; background: #fffef8; font-size: 10.5pt; line-height: 1.35; overflow: hidden; position: relative; }
+.bag-seal { height: 7px; background: repeating-linear-gradient(90deg, #94a3b8 0 6px, transparent 6px 10px); border-bottom: 1px solid #94a3b8; }
+.bag-head { background: var(--primary-color); color: white; text-align: center; padding: 3px 4px; }
+.bag-clinic { font-size: 12pt; font-weight: 900; letter-spacing: 1px; }
+.bag-sub { font-size: 9pt; opacity: 0.95; }
+.bag-body { padding: 4px 7px 6px; }
+.bag-row { display: flex; border-bottom: 1px solid #cbd5e1; padding: 2px 0; gap: 6px; }
+.bag-row:last-child { border-bottom: none; }
+.bag-key { flex: 0 0 4.6em; font-weight: bold; color: #155e75; }
+.bag-val { flex: 1; color: #0f172a; }
+.bag-drug { font-size: 12.5pt; font-weight: 900; color: #0f172a; }
+.bag-drug small { display: block; font-size: 9pt; font-weight: normal; color: #475569; }
+.bag-usage { font-weight: bold; font-size: 11pt; }
+.time-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 4px 0 3px; }
+.time-box { border: 1.5px solid #94a3b8; border-radius: 6px; text-align: center; padding: 2px 0; font-weight: bold; color: #94a3b8; font-size: 10pt; }
+.time-box .mark { display: block; font-size: 12pt; line-height: 1.1; }
+.time-box.on { border-color: #dc2626; color: #dc2626; background: #fef2f2; }
+.meal-tag { display: inline-block; padding: 0 8px; border-radius: 999px; font-weight: bold; font-size: 10pt; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+.bag-warn { color: #b91c1c; font-weight: bold; }
+
+/* 藥品外觀小圖 */
+.pill-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.pill { display: inline-block; border: 1.5px solid #64748b; vertical-align: middle; box-sizing: border-box; }
+.pill.round { width: 18px; height: 18px; border-radius: 50%; }
+.pill.oblong { width: 28px; height: 13px; border-radius: 7px; }
+.pill.oval { width: 24px; height: 15px; border-radius: 50%; }
+.pill.capsule { width: 30px; height: 13px; border-radius: 7px; }
+.pill-emoji { font-size: 14pt; line-height: 1; }
+
+/* ===== 題目區 ===== */
+.quiz-section { flex-grow: 1; display: grid; grid-template-columns: 1fr; gap: 4px; align-content: start; }
+.quiz-item { border-bottom: 1px dashed #cbd5e1; padding-bottom: 3px; display: flex; align-items: flex-start; gap: 8px; }
+.quiz-no { font-weight: bold; color: var(--primary-color); font-size: 13pt; min-width: 30px; }
+.quiz-text { font-size: 12.5pt; flex-grow: 1; line-height: 1.33; }
+.ans-line { display: inline-block; min-width: 150px; border-bottom: 1.5px solid #1e293b; margin: 0 5px; height: 1.25em; vertical-align: bottom; text-align: center; padding: 0 6px; }
+.ans-correct { color: #dc2626; font-weight: bold; border-bottom-color: #dc2626; }
+.sheet-footer { display: flex; justify-content: space-between; font-size: 9.5pt; color: #64748b; margin-top: auto; padding-top: 6px; border-top: 1px solid #e2e8f0; gap: 10px; }
+
+#hidden-capture { position: fixed; left: -5000px; top: 0; width: 210mm; }
+
+@media (max-width: 600px) {
+    .controls { padding: 16px; border-radius: 0 0 14px 14px; }
+    .controls h2 { font-size: 1.45rem; }
+    button { min-width: 100%; }
+}
+
+@page { size: A4; margin: 0; }
+@media print {
+    .no-print { display: none !important; }
+    body { background: white; }
+    .preview-area { padding: 0; }
+    .sheet-scaler { margin: 0; transform: none !important; height: auto !important; }
+    .sheet { box-shadow: none; break-after: page; }
+    .time-box.on, .bag-head, .meal-tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+
+<div class="top-banner no-print"></div>
+
+<div class="controls no-print">
+    <h2>💊 藥袋標示 10 題認知挑戰 <span style="font-size:1.1rem;color:#64748b;">（24 種藥袋庫）</span></h2>
+    <div class="designer-info">
+        原版設計：<a href="https://www.facebook.com/profile.php?id=100063748491881" target="_blank">鍾孟修 職能治療師</a>（營養標籤版），本頁為藥袋主題改編。<br>
+        <b>玩法：</b>每頁隨機挑選 2 個藥袋，看藥袋找「用途、每次幾顆、一天幾次、飯前飯後」，再算一算、比一比，共 10 題計分。<br>
+        <b>建議：</b>大量產生頁面（&gt;20 頁）時，請耐心等候瀏覽器處理。
+    </div>
+
+    <div class="control-grid">
+        <div class="control-group">
+            <label for="titleInput">📝 測驗卷標題</label>
+            <input type="text" id="titleInput" value="用藥安全：藥袋看清楚">
+        </div>
+        <div class="control-group">
+            <label for="diffLevel">⚙️ 題目難度</label>
+            <select id="diffLevel">
+                <option value="mixed" selected>標準版（搜尋與計算）</option>
+                <option value="easy">基礎版（純尋找資訊）</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label for="pageCount">📄 產生頁數</label>
+            <input type="number" id="pageCount" value="1" min="1" max="50" inputmode="numeric">
+        </div>
+        <div class="control-group">
+            <label for="showAns">👁️ 答案顯示</label>
+            <select id="showAns">
+                <option value="yes" selected>產生解答頁</option>
+                <option value="no">不產生解答</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="btn-group">
+        <button class="gen-btn" onclick="generateSheets()">✨ 產生測驗卷</button>
+        <button class="print-btn" onclick="window.print()">🖨️ 直接列印</button>
+        <button class="pdf-btn" id="pdfBtn" onclick="downloadPDF()">📱 下載 PDF</button>
+    </div>
+
+    <div class="safety-note">⚠️ 藥袋內容為<b>教學用虛構範例</b>，劑量僅供認知練習，不代表個人用藥建議。實際用藥請依醫師、藥師指示。</div>
+</div>
+
+<div class="preview-area" id="output"></div>
+<div id="hidden-capture"></div>
+
+<script>
+    // ===== 藥袋資料庫（教學用範例）=====
+    // perDose：每次量；times：一天幾次；timing：飯前/飯後/睡前；days：天數
+    // shape：round 圓形 / oblong 長圓形 / oval 橢圓形 / capsule 膠囊 / liquid 藥水 / powder 藥粉
+    const MED_ITEMS = [
+        { name: "脈優錠", generic: "Amlodipine 5 毫克", use: "降血壓", unit: "顆", perDose: 1, times: 1, timing: "飯後", days: 28, color: "白色", colorCode: "#ffffff", shape: "round", note: "起身動作放慢，避免頭暈" },
+        { name: "庫魯化錠", generic: "Metformin 500 毫克", use: "降血糖", unit: "顆", perDose: 1, times: 2, timing: "飯後", days: 28, color: "白色", colorCode: "#ffffff", shape: "oblong", note: "與餐一起吃，減少腸胃不適" },
+        { name: "乙醯胺酚錠", generic: "Acetaminophen 500 毫克", use: "止痛、退燒", unit: "顆", perDose: 1, times: 3, timing: "飯後", days: 3, color: "白色", colorCode: "#ffffff", shape: "oblong", note: "勿與酒同服，一天不可超過 8 顆" },
+        { name: "氧化鎂錠", generic: "Magnesium oxide 250 毫克", use: "中和胃酸、軟便", unit: "顆", perDose: 1, times: 3, timing: "飯後", days: 7, color: "白色", colorCode: "#ffffff", shape: "round", note: "與其他藥物間隔 2 小時" },
+        { name: "立普妥錠", generic: "Atorvastatin 20 毫克", use: "降膽固醇", unit: "顆", perDose: 1, times: 1, timing: "睡前", days: 28, color: "白色", colorCode: "#ffffff", shape: "oval", note: "若肌肉痠痛無力請告知醫師" },
+        { name: "安眠錠", generic: "Zolpidem 10 毫克", use: "幫助入睡", unit: "顆", perDose: 1, times: 1, timing: "睡前", days: 14, color: "白色", colorCode: "#ffffff", shape: "oblong", note: "吃完直接上床，勿開車" },
+        { name: "抗過敏錠", generic: "Cetirizine 10 毫克", use: "止癢、改善過敏", unit: "顆", perDose: 1, times: 1, timing: "睡前", days: 7, color: "白色", colorCode: "#ffffff", shape: "oblong", note: "可能會想睡，避免開車" },
+        { name: "止咳糖漿", generic: "複方止咳液", use: "止咳、化痰", unit: "毫升", perDose: 10, times: 3, timing: "飯後", days: 5, color: "褐色藥水", colorCode: "#92400e", shape: "liquid", note: "使用前搖勻，用量杯量取" },
+        { name: "綜合感冒藥粉", generic: "複方感冒散", use: "緩解感冒症狀", unit: "包", perDose: 1, times: 3, timing: "飯後", days: 3, color: "白色藥粉", colorCode: "#ffffff", shape: "powder", note: "用溫開水服用，可能會想睡" },
+        { name: "安莫西林膠囊", generic: "Amoxicillin 500 毫克", use: "治療細菌感染", unit: "顆", perDose: 1, times: 3, timing: "飯後", days: 7, color: "紅黃色膠囊", colorCode: "#dc2626", colorCode2: "#facc15", shape: "capsule", note: "要按時吃完，不可自行停藥" },
+        { name: "番瀉苷錠", generic: "Sennoside 12.5 毫克", use: "改善便秘", unit: "顆", perDose: 2, times: 1, timing: "睡前", days: 7, color: "黃色", colorCode: "#fde047", shape: "round", note: "若腹瀉請先暫停服用" },
+        { name: "希樂葆膠囊", generic: "Celecoxib 200 毫克", use: "關節止痛消炎", unit: "顆", perDose: 1, times: 2, timing: "飯後", days: 14, color: "白色膠囊", colorCode: "#ffffff", colorCode2: "#fde68a", shape: "capsule", note: "胃部不適或黑便請就醫" },
+        { name: "利尿錠", generic: "Furosemide 40 毫克", use: "消水腫", unit: "顆", perDose: 1, times: 1, timing: "飯後", days: 28, color: "白色", colorCode: "#ffffff", shape: "round", note: "早上吃，避免夜間頻尿" },
+        { name: "昂特欣錠", generic: "Levothyroxine 50 微克", use: "補充甲狀腺素", unit: "顆", perDose: 1, times: 1, timing: "飯前", days: 28, color: "白色", colorCode: "#ffffff", shape: "round", note: "早上空腹吃，30 分鐘後再吃早餐" },
+        { name: "腸胃蠕動錠", generic: "Domperidone 10 毫克", use: "改善脹氣、噁心", unit: "顆", perDose: 1, times: 3, timing: "飯前", days: 7, color: "白色", colorCode: "#ffffff", shape: "round", note: "飯前 15 至 30 分鐘吃" },
+        { name: "碳酸鈣錠", generic: "Calcium carbonate 500 毫克", use: "補充鈣質", unit: "顆", perDose: 1, times: 2, timing: "飯後", days: 30, color: "白色", colorCode: "#ffffff", shape: "oblong", note: "與鐵劑間隔 2 小時" },
+        { name: "維生素B群", generic: "Vitamin B complex", use: "補充維生素", unit: "顆", perDose: 1, times: 1, timing: "飯後", days: 30, color: "黃色", colorCode: "#facc15", shape: "round", note: "尿液變黃是正常現象" },
+        { name: "瑪爾胰錠", generic: "Glimepiride 2 毫克", use: "降血糖", unit: "顆", perDose: 1, times: 1, timing: "飯前", days: 28, color: "綠色", colorCode: "#86efac", shape: "oblong", note: "冒冷汗、發抖可能是低血糖" },
+        { name: "阿斯匹靈腸溶錠", generic: "Aspirin 100 毫克", use: "預防血栓", unit: "顆", perDose: 1, times: 1, timing: "飯後", days: 28, color: "白色", colorCode: "#ffffff", shape: "round", note: "有黑便或流血不止請就醫" },
+        { name: "肌肉鬆弛錠", generic: "Tolperisone 50 毫克", use: "緩解肌肉痠痛", unit: "顆", perDose: 1, times: 3, timing: "飯後", days: 5, color: "白色", colorCode: "#ffffff", shape: "round", note: "可能頭暈想睡，起身要慢" },
+        { name: "益生菌粉", generic: "乳酸菌製劑", use: "整腸、改善排便", unit: "包", perDose: 1, times: 2, timing: "飯後", days: 7, color: "白色藥粉", colorCode: "#ffffff", shape: "powder", note: "用溫水沖泡，勿用熱水" },
+        { name: "贊安諾錠", generic: "Alprazolam 0.5 毫克", use: "減輕焦慮緊張", unit: "顆", perDose: 1, times: 2, timing: "飯後", days: 14, color: "粉紅色", colorCode: "#f9a8d4", shape: "oval", note: "可能想睡，服藥期間勿喝酒" },
+        { name: "鐵劑膠囊", generic: "Ferrous 補鐵劑", use: "改善貧血", unit: "顆", perDose: 1, times: 1, timing: "飯後", days: 30, color: "紅色膠囊", colorCode: "#b91c1c", colorCode2: "#b91c1c", shape: "capsule", note: "大便變黑是正常現象" },
+        { name: "化痰錠", generic: "Ambroxol 30 毫克", use: "化痰", unit: "顆", perDose: 1, times: 3, timing: "飯後", days: 5, color: "白色", colorCode: "#ffffff", shape: "round", note: "多喝溫開水幫助排痰" }
+    ];
+
+    const PATIENTS = ["王○明", "陳○華", "林○美", "張○雄", "李○珠", "黃○德", "吳○蘭", "劉○春", "蔡○福", "楊○秀", "許○雲", "鄭○金"];
+    const CLINICS = ["幸福社區醫院", "安心家庭診所", "長青聯合醫院", "健康里診所"];
+    const PHARMACISTS = ["陳藥師", "林藥師", "黃藥師", "張藥師"];
+
+    function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+    function getRandomMeds(num) {
+        let shuffled = [...MED_ITEMS].sort(() => 0.5 - Math.random());
+        return shuffled.slice(0, num);
+    }
+
+    // 一天總量 / 藥袋總量
+    function dailyAmount(m) { return m.perDose * m.times; }
+    function totalAmount(m) { return m.perDose * m.times * m.days; }
+
+    // 依一天次數與飯前飯後/睡前決定「早 午 晚 睡前」打勾
+    function timeSlots(m) {
+        if (m.timing === "睡前") return [false, false, false, true];
+        if (m.times === 1) return [true, false, false, false];
+        if (m.times === 2) return [true, false, true, false];
+        if (m.times === 3) return [true, true, true, false];
+        return [true, true, true, true];
+    }
+
+    function renderPill(m) {
+        if (m.shape === "liquid") return `<span class="pill-wrap"><span class="pill-emoji">🧴</span>${m.color}</span>`;
+        if (m.shape === "powder") return `<span class="pill-wrap"><span class="pill-emoji">🧂</span>${m.color}</span>`;
+        let shapeName = { round: "圓形", oblong: "長圓形", oval: "橢圓形", capsule: "" }[m.shape];
+        let bg = m.shape === "capsule"
+            ? `background: linear-gradient(90deg, ${m.colorCode} 50%, ${m.colorCode2 || m.colorCode} 50%);`
+            : `background:${m.colorCode};`;
+        return `<span class="pill-wrap"><span class="pill ${m.shape}" style="${bg}"></span>${m.color}${shapeName}</span>`;
+    }
+
+    function formatDate(d) { return `${d.getMonth() + 1} 月 ${d.getDate()} 日`; }
+
+    function renderBagHTML(m, info) {
+        const slots = timeSlots(m);
+        const names = ["早", "午", "晚", "睡前"];
+        return `
+            <div class="med-bag">
+                <div class="bag-seal"></div>
+                <div class="bag-head">
+                    <div class="bag-clinic">🏥 ${info.clinic}</div>
+                    <div class="bag-sub">藥袋　調劑日期：${formatDate(info.date)}</div>
+                </div>
+                <div class="bag-body">
+                    <div class="bag-row"><span class="bag-key">姓名</span><span class="bag-val">${info.patient}</span></div>
+                    <div class="bag-row"><span class="bag-key">藥名</span><span class="bag-val bag-drug">${m.name}<small>${m.generic}</small></span></div>
+                    <div class="bag-row"><span class="bag-key">用途</span><span class="bag-val">${m.use}</span></div>
+                    <div class="bag-row"><span class="bag-key">用法</span><span class="bag-val bag-usage">每次 ${m.perDose} ${m.unit}，一天 ${m.times} 次 <span class="meal-tag">${m.timing}</span></span></div>
+                    <div class="time-grid">
+                        ${names.map((n, i) => `<div class="time-box ${slots[i] ? 'on' : ''}"><span class="mark">${slots[i] ? '✔' : '○'}</span>${n}</div>`).join('')}
+                    </div>
+                    <div class="bag-row"><span class="bag-key">總量</span><span class="bag-val">共 ${totalAmount(m)} ${m.unit}（${m.days} 天份）</span></div>
+                    <div class="bag-row"><span class="bag-key">外觀</span><span class="bag-val">${renderPill(m)}</span></div>
+                    <div class="bag-row"><span class="bag-key">注意</span><span class="bag-val bag-warn">⚠ ${m.note}</span></div>
+                    <div class="bag-row"><span class="bag-key">藥師</span><span class="bag-val">${info.pharmacist}</span></div>
+                </div>
+            </div>
+        `;
+    }
+
+    function compareName(a, b, va, vb, sameText) {
+        if (va > vb) return a.name;
+        if (va < vb) return b.name;
+        return sameText;
+    }
+
+    function createQuestions(meds, level) {
+        const m1 = meds[0];
+        const m2 = meds[1];
+        let q = [];
+
+        // 基本找資訊 4 題
+        q.push({ t: `「${m1.name}」的用途是什麼？`, a: m1.use });
+        q.push({ t: `「${m2.name}」每次要吃多少？`, a: `${m2.perDose} ${m2.unit}` });
+        q.push({ t: `「${m1.name}」一天要吃幾次？`, a: `${m1.times} 次` });
+        q.push({ t: `「${m2.name}」要在飯前、飯後，還是睡前吃？`, a: m2.timing });
+
+        if (level === 'easy') {
+            q.push({ t: `「${m1.name}」藥袋上開了幾天份？`, a: `${m1.days} 天` });
+            q.push({ t: `「${m2.name}」的外觀是什麼顏色？`, a: m2.color.replace(/膠囊|藥水|藥粉/, '') || m2.color });
+            q.push({ t: `「${m1.name}」藥袋上的「總量」是多少？`, a: `${totalAmount(m1)} ${m1.unit}` });
+        } else {
+            q.push({ t: `「${m1.name}」一天總共要吃多少？`, a: `${dailyAmount(m1)} ${m1.unit}` });
+            q.push({ t: `「${m2.name}」總量 ${totalAmount(m2)} ${m2.unit}，照醫囑吃，可以吃幾天？`, a: `${m2.days} 天` });
+            q.push({ t: `「${m1.name}」已經照醫囑吃了 2 天，還剩下多少？`, a: `${totalAmount(m1) - dailyAmount(m1) * 2} ${m1.unit}` });
+        }
+
+        // 比較與用藥安全判斷
+        q.push({ t: `比較兩袋藥，哪一種「一天要吃的次數」比較多？`, a: compareName(m1, m2, m1.times, m2.times, "一樣多") });
+        q.push({ t: `哪一種藥開的天數比較多（可以吃比較久）？`, a: compareName(m1, m2, m1.days, m2.days, "一樣久") });
+        q.push({ t: `吃「${m2.name}」時，藥袋上提醒要注意什麼？`, a: m2.note });
+
+        return q;
+    }
+
+    function generateSheets() {
+        const title = document.getElementById('titleInput').value || '用藥安全：藥袋看清楚';
+        const level = document.getElementById('diffLevel').value;
+        const pages = Math.min(50, Math.max(1, parseInt(document.getElementById('pageCount').value) || 1));
+        const showAns = document.getElementById('showAns').value;
+        const output = document.getElementById('output');
+
+        output.innerHTML = '<div style="padding: 24px; font-size: 1.3rem; font-weight: bold; color: #0e7490;">正在產生中，請稍候...</div>';
+
+        setTimeout(() => {
+            output.innerHTML = '';
+            let allData = [];
+
+            for (let p = 1; p <= pages; p++) {
+                const meds = getRandomMeds(2);
+                const date = new Date();
+                date.setDate(date.getDate() - Math.floor(Math.random() * 10));
+                const info = { clinic: pick(CLINICS), patient: pick(PATIENTS), pharmacist: pick(PHARMACISTS), date };
+                const questions = createQuestions(meds, level);
+                allData.push({ meds, info, questions, pageNum: p });
+                output.appendChild(renderPage(title, meds, info, questions, p, false));
+            }
+
+            if (showAns === 'yes') {
+                allData.forEach(data => {
+                    output.appendChild(renderPage(title + "（解答）", data.meds, data.info, data.questions, data.pageNum, true));
+                });
+            }
+            updateScale();
+        }, 50);
+    }
+
+    function renderPage(title, meds, info, questions, pageNum, isAns) {
+        const scaler = document.createElement('div');
+        scaler.className = 'sheet-scaler';
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet';
+
+        sheet.innerHTML = `
+            <div class="sheet-header">
+                <div class="sheet-title">${title}</div>
+                <div class="sheet-info">
+                    <span>姓名：__________</span>
+                    <span>日期：___月___日</span>
+                    <span>得分：____ / 100</span>
+                </div>
+            </div>
+            <div class="instruction">💡 任務：請仔細看下方兩個藥袋，回答 10 個用藥問題（每題 10 分）。</div>
+            <div class="label-container">
+                ${renderBagHTML(meds[0], info)}
+                ${renderBagHTML(meds[1], info)}
+            </div>
+            <div class="quiz-section">
+                ${questions.map((q, i) => `
+                    <div class="quiz-item">
+                        <div class="quiz-no">${i + 1}.</div>
+                        <div class="quiz-text">
+                            ${q.t}<br>答：<span class="ans-line ${isAns ? 'ans-correct' : ''}">${isAns ? q.a : ''}</span>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+            <div class="sheet-footer">
+                <span>${isAns ? '解答卷' : '測驗卷'} - 第 ${pageNum} 頁　｜　藥袋為教學用虛構範例</span>
+                <span>原版設計：鍾孟修 職能治療師</span>
+            </div>
+        `;
+        scaler.appendChild(sheet);
+        return scaler;
+    }
+
+    function updateScale() {
+        const containerWidth = document.querySelector('.preview-area').clientWidth - 24;
+        const scalers = document.querySelectorAll('.sheet-scaler');
+        if (scalers.length === 0) return;
+        const sheetWidth = 210 * 3.7795;
+        let scale = containerWidth / sheetWidth;
+        if (scale > 1) scale = 1;
+        scalers.forEach(s => {
+            s.style.transform = `scale(${scale})`;
+            s.style.height = (297 * 3.7795 * scale) + "px";
+        });
+    }
+
+    async function downloadPDF() {
+        const btn = document.getElementById('pdfBtn');
+        const sheets = document.querySelectorAll('.sheet');
+        const hidden = document.getElementById('hidden-capture');
+
+        if (sheets.length === 0) return alert("請先產生測驗卷");
+        if (!window.jspdf || !window.html2canvas) return alert("PDF 元件載入失敗（可能沒有網路），請改用「直接列印」並選擇「另存為 PDF」。");
+
+        const { jsPDF } = window.jspdf;
+        btn.disabled = true;
+        btn.innerText = "⏳ 正在轉換 PDF...";
+
+        try {
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            for (let i = 0; i < sheets.length; i++) {
+                btn.innerText = `⏳ 正在轉換第 ${i + 1}/${sheets.length} 頁...`;
+                const clone = sheets[i].cloneNode(true);
+                clone.style.transform = "none";
+                hidden.appendChild(clone);
+                const canvas = await html2canvas(clone, { scale: 1.5, backgroundColor: '#ffffff' });
+                hidden.removeChild(clone);
+                const imgData = canvas.toDataURL('image/jpeg', 0.85);
+                if (i > 0) pdf.addPage();
+                pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+            }
+            pdf.save('藥袋判讀挑戰卷.pdf');
+        } catch (e) {
+            console.error(e);
+            alert("轉換 PDF 時發生錯誤。建議頁數過多時分次產生，或直接點選列印。");
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "📱 下載 PDF";
+        }
+    }
+
+    window.addEventListener('resize', updateScale);
+    window.onload = generateSheets;
+</script>
+
+</body>
+</html>
